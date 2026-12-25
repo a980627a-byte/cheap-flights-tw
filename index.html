@@ -16,7 +16,7 @@ main{max-width:900px;margin:0 auto;padding:0 14px 20px}
 .filters label{font-size:13px;color:#44566a;display:flex;flex-direction:column;gap:3px}
 select,input[type=search]{font-size:14px;padding:6px 8px;border:1px solid #c3cdd6;border-radius:6px;background:#fff;color:#1c2733}
 #count{color:#5b6b7a;font-size:13px;margin:8px 2px}
-.fare{background:#fff;border:1px solid #dde3e8;border-radius:10px;padding:14px 16px;margin-bottom:10px}
+.fare{content-visibility:auto;contain-intrinsic-size:auto 150px;background:#fff;border:1px solid #dde3e8;border-radius:10px;padding:14px 16px;margin-bottom:10px}
 .top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
 .route{font-size:18px;font-weight:700}
 .code{color:#7a8a99;font-size:13px;font-weight:400}
@@ -33,7 +33,7 @@ select,input[type=search]{font-size:14px;padding:6px 8px;border:1px solid #c3cdd
 .tag.low{background:#fde8e8;color:#b3261e}
 .tag.mix{background:#eef1f4;color:#44566a}
 a.book{display:inline-block;margin-top:8px;background:#16324f;color:#fff;text-decoration:none;padding:6px 18px;border-radius:6px;font-size:14px;font-weight:600}
-.src{color:#93a3b1;font-size:12px;margin-left:10px}
+.alogo{width:26px;height:26px;object-fit:contain;vertical-align:-7px;margin-right:6px;background:#fff;border:1px solid #e3e9ee;border-radius:6px;padding:2px}.abadge{display:inline-flex;align-items:center;justify-content:center;width:30px;height:26px;vertical-align:-7px;margin-right:6px;background:#16324f;color:#fff;border-radius:6px;font-size:12px;font-weight:700}.tag.hol{background:#7c3aed;color:#fff}.tag.hot{background:#b3261e;color:#fff}.src{color:#93a3b1;font-size:12px;margin-left:10px}
 button{font-size:14px;padding:9px 22px;border:1px solid #c3cdd6;background:#fff;border-radius:6px;cursor:pointer}
 footer{color:#7a8a99;font-size:12.5px;margin:22px 2px}
 </style>
@@ -49,7 +49,8 @@ footer{color:#7a8a99;font-size:12.5px;margin:22px 2px}
 <label>票種 <select id="trip"><option value="">來回＋單程</option><option value="roundtrip">來回</option><option value="oneway">單程</option></select></label>
 <label>地區 <select id="region"><option value="">全部</option></select></label>
 <label>轉機 <select id="layover"><option value="">全部</option><option value="direct">直飛</option><option value="cn">中國／港澳轉機</option><option value="other">其他轉機</option></select></label>
-<label>航空 <select id="atype"><option value="">全部</option><option>傳統航空</option><option>廉航</option></select></label>
+<label>航空 <select id="atype"><option value="">全部</option><option>傳統航空</option><option>廉航</option><option>待確認</option></select></label>
+<label>連假 <select id="holiday"><option value="">全部</option><option value="hol">連假出發</option><option value="holcheap">連假便宜票</option></select></label>
 <label>天數 <select id="days"><option value="">全部</option><option value="short">短 2-4 天</option><option value="med">中 5-8 天</option><option value="long">長 9-14 天</option><option value="xlong">超長 15 天以上</option></select></label>
 <label>排序 <select id="sort"><option value="price">價格低到高</option><option value="save">比直飛省最多</option><option value="soon">日期最近</option><option value="far">日期最遠</option><option value="daysAsc">天數短到長</option><option value="daysDesc">天數長到短</option></select></label>
 <label>搜尋 <input type="search" id="q" placeholder="城市或代碼"></label>
@@ -62,13 +63,16 @@ footer{color:#7a8a99;font-size:12.5px;margin:22px 2px}
 <footer>價格為 Aviasales 快取價（含稅），可能已變動。訂票按鈕跳轉 Trip.com 搜尋同航線日期，Trip.com 價格可能不同，以 Trip.com 頁面為準。行李：傳統航空通常含托運行李，廉航通常不含，要另外買，以訂票頁為準。</footer>
 </main>
 <script>
-let fares=[],shown=50;
+let fares=[],shown=50,cache=null;
 const $=id=>document.getElementById(id);
 const fmt=n=>'NT$'+n.toLocaleString('zh-TW');
 const city={TPE:'桃園',TSA:'松山'};
 function saveAmt(f){return (f.tripType==='roundtrip'&&f.directPriceTwd)?f.directPriceTwd-f.priceTwd:null}
 function tripDays(f){if(f.tripType!=='roundtrip'||!f.returnDate)return null;return Math.round((new Date(f.returnDate+'T00:00:00')-new Date(f.departDate+'T00:00:00'))/86400000)+1}
 function tripUrl(f){const p=new URLSearchParams({dcity:f.origin,acity:f.destCode,ddate:f.departDate,triptype:f.tripType==='oneway'?'OW':'RT',class:'Y',quantity:'1',locale:'zh-TW',curr:'TWD'});if(f.tripType!=='oneway'&&f.returnDate)p.set('rdate',f.returnDate);return 'https://tw.trip.com/flights/showfarefirst?'+p.toString()}
+const HOLIDAYS=[['2026-12-31','2027-01-03','跨年'],['2027-02-04','2027-02-11','農曆年'],['2027-02-26','2027-03-01','228'],['2027-04-02','2027-04-06','清明'],['2027-06-07','2027-06-10','端午'],['2027-09-13','2027-09-16','中秋'],['2027-10-08','2027-10-11','國慶'],['2027-12-31','2028-01-03','跨年'],['2028-01-24','2028-01-31','農曆年']];
+function holidayOf(f){for(const [a,b,n] of HOLIDAYS)if(f.departDate>=a&&f.departDate<=b)return n;return null}
+function airlineHtml(f){const code=f.airlineCode;const name=f.airline||'航空公司待確認';if(!code||name==='航空公司待確認')return name;return '<img class="alogo" loading="lazy" alt="'+name+' logo" src="https://pics.avs.io/200/200/'+code+'.png" onerror="this.outerHTML=\'<span class=&quot;abadge&quot;>'+code+'</span>\'">'+name+'（'+code+'）'}
 function isHot(f){const s=saveAmt(f);return (s!==null&&s>=8000&&s/f.directPriceTwd>=0.3)||(f.region==='歐洲'&&f.priceTwd<=20000)||(f.region==='北美'&&f.priceTwd<=22000)}
 function daysLeft(f){
   const today=new Date();today.setHours(0,0,0,0);
@@ -83,7 +87,7 @@ function filtered(){
     (!$('region').value||f.region===$('region').value)&&
     (!$('atype').value||f.airlineType===$('atype').value)&&
     (!$('days').value||(()=>{const d=tripDays(f);if(d===null)return false;const v=$('days').value;return v==='short'?d<=4:v==='med'?(d>=5&&d<=8):v==='long'?(d>=9&&d<=14):d>=15})())&&
-    (!q||f.destCity.includes(q)||f.destCode.toLowerCase().includes(q.toLowerCase()))&&
+    (!q||f._q.includes(q.toLowerCase()))&&(!$('holiday').value||(f._hol&&($('holiday').value==='hol'||isHot(f)||f.priceTwd<=15000)))&&
     (!$('layover').value||
       ($('layover').value==='direct'&&f.stops===0)||
       ($('layover').value==='cn'&&(f.layoverRegion==='中國'||f.layoverRegion==='港澳'))||
@@ -98,10 +102,7 @@ function filtered(){
     :(a,b)=>a.priceTwd-b.priceTwd);
   return r;
 }
-function render(){
-  const r=filtered();
-  $('count').textContent='共 '+r.length+' 筆';
-  $('list').innerHTML=r.slice(0,shown).map(f=>{
+function cardHtml(f){
     const s=saveAmt(f);
     let cmp='';
     if(f.tripType==='roundtrip'&&f.stops>0){
@@ -111,7 +112,7 @@ function render(){
     }
     const lay=f.stops===0?'直飛':'經'+(f.layoverCity||'')+'轉機'+(f.stops>1?'（轉 '+f.stops+' 次）':'')+(f.totalDuration?' · '+f.totalDuration:'');
     const cn=(f.layoverRegion==='中國'||f.layoverRegion==='港澳')?' <span class="tag cn">'+f.layoverRegion+'轉機</span>':'';
-    const bag=f.airlineType==='廉航'?'通常不含托運行李':'通常含托運行李';
+    const bag=f.airlineType==='廉航'?'廉價航空，通常不含托運行李，要另外買':f.airlineType==='傳統航空'?'通常含托運行李':'行李以訂票頁為準';
     const tcls=f.airlineType==='廉航'?'low':f.airlineType==='傳統航空'?'trad':'mix';
     const dates=f.tripType==='oneway'?f.departDate+' 出發（單程）':f.departDate+' 出發 · '+f.returnDate+' 回來';
     const dl=daysLeft(f);
@@ -119,14 +120,22 @@ function render(){
     return '<div class="fare"><div class="top">'
       +'<div class="route">'+city[f.origin]+' → '+f.destCity+' <span class="code">'+f.origin+'-'+f.destCode+'</span></div>'
       +'<div class="price"><b>'+fmt(f.priceTwd)+'</b><span>'+(f.tripType==='oneway'?'單程含稅':'來回含稅')+'</span></div></div>'
-      +'<div class="meta">'+dates+' · <span class="days">'+dtxt+'</span>'+(tripDays(f)?' <span class="tag days">玩 '+tripDays(f)+' 天</span>':'')+(isHot(f)?' <span class="tag hot">超便宜</span>':'')+' · '+f.airline+' · '+lay+cn+'</div>'
+      +'<div class="meta">'+dates+' · <span class="days">'+dtxt+'</span>'+(tripDays(f)?' <span class="tag days">玩 '+tripDays(f)+' 天</span>':'')+(isHot(f)?' <span class="tag hot">超便宜</span>':'')+' · '+airlineHtml(f)+' · '+lay+cn+(f._hol?' <span class="tag hol">'+f._hol+'連假</span>':'')+'</div>'
       +'<div class="meta"><span class="tag '+tcls+'">'+f.airlineType+'</span> '+bag+cmp+'</div>'
       +'<div><a class="book" href="'+tripUrl(f)+'" target="_blank" rel="noopener">Trip.com 訂票</a><span class="src">'+f.source+'</span></div></div>';
-  }).join('')||'<p>沒有符合的機票。</p>';
+  }
+function render(append){
+  if(!append){cache=filtered();shown=50;$('list').innerHTML='';}
+  const r=cache,from=append?shown:0;
+  $('count').textContent='共 '+r.length+' 筆';
+  const html=r.slice(from,from+50).map(cardHtml).join('');
+  if(html)$('list').insertAdjacentHTML('beforeend',html);
+  else if(!append)$('list').innerHTML='<p>沒有符合的機票。</p>';
+  shown=from+50;
   $('more').hidden=r.length<=shown;
 }
 fetch('fares.json').then(r=>r.json()).then(d=>{
-  fares=d.fares;
+  fares=d.fares;fares.forEach(f=>{f._q=(f.destCity+' '+f.destCode+' '+(f.airline||'')).toLowerCase();f._hol=holidayOf(f)});
   const regions=[...new Set(fares.map(f=>f.region))];
   $('region').innerHTML='<option value="">全部</option>'+regions.map(r=>'<option>'+r+'</option>').join('');
   const t=fares[0]&&fares[0].checkedAt;
@@ -134,8 +143,8 @@ fetch('fares.json').then(r=>r.json()).then(d=>{
     +(t?'，查價時間 '+t.slice(0,10)+' '+t.slice(11,16):'')+'。快取價，以訂票頁為準。';
   render();
 }).catch(()=>{$('updated').textContent='資料載入失敗，請重新整理。'});
-document.querySelectorAll('select,input').forEach(el=>el.addEventListener('input',()=>{shown=50;render()}));
-$('more').onclick=()=>{shown+=50;render()};
+let deb;document.querySelectorAll('select,input').forEach(el=>el.addEventListener('input',()=>{clearTimeout(deb);deb=setTimeout(()=>render(false),el.tagName==='INPUT'?180:0)}));
+$('more').onclick=()=>render(true);
 </script>
 </body>
 </html>
