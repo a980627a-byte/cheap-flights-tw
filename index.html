@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>桃園／松山便宜機票</title>
+<style>
+body{font-family:-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;margin:0;background:#fff;color:#222;font-size:15px;line-height:1.5}
+main{max-width:860px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:8px 0 4px}
+.note{color:#666;font-size:13px;margin:0 0 14px}
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.filters label{font-size:13px;color:#444}
+select,input[type=search]{font-size:14px;padding:5px;border:1px solid #bbb;border-radius:4px;background:#fff}
+#count{color:#666;font-size:13px;margin:6px 0}
+.fare{border-bottom:1px solid #e5e5e5;padding:12px 2px}
+.route{font-size:17px;font-weight:600}
+.price{float:right;font-size:18px;font-weight:700}
+.meta{color:#555;font-size:13px;margin-top:2px}
+.save{color:#177245;font-weight:600}
+.more{color:#b3261e}
+.tag{border:1px solid #999;border-radius:3px;padding:0 5px;font-size:12px;color:#444}
+.tag.cn{border-color:#b3261e;color:#b3261e}
+a{color:#1558b0}
+button{font-size:14px;padding:7px 16px;border:1px solid #bbb;background:#f5f5f5;border-radius:4px;cursor:pointer}
+footer{color:#888;font-size:12px;margin:24px 0}
+</style>
+</head>
+<body>
+<main>
+<h1>桃園／松山便宜機票</h1>
+<p class="note" id="updated">載入中…</p>
+
+<div class="filters">
+<label>出發 <select id="origin"><option value="">全部</option><option value="TPE">桃園</option><option value="TSA">松山</option></select></label>
+<label>票種 <select id="trip"><option value="">來回＋單程</option><option value="roundtrip">來回</option><option value="oneway">單程</option></select></label>
+<label>地區 <select id="region"><option value="">全部</option></select></label>
+<label>轉機 <select id="layover"><option value="">全部</option><option value="direct">直飛</option><option value="cn">中國／港澳轉機</option><option value="other">其他轉機</option></select></label>
+<label>航空 <select id="atype"><option value="">全部</option><option>傳統航空</option><option>廉航</option></select></label>
+<label>排序 <select id="sort"><option value="price">價格低到高</option><option value="save">比直飛省最多</option></select></label>
+<input type="search" id="q" placeholder="搜尋城市">
+</div>
+
+<p id="count"></p>
+<div id="list"></div>
+<p><button id="more" hidden>顯示更多</button></p>
+
+<footer>價格為 Aviasales 快取價（含稅），可能已變動，以訂票頁為準。行李：傳統航空通常含托運行李，廉航通常不含，要另外買，以訂票頁為準。</footer>
+</main>
+<script>
+let fares=[],shown=50;
+const $=id=>document.getElementById(id);
+const fmt=n=>'NT$'+n.toLocaleString('zh-TW');
+const city={TPE:'桃園',TSA:'松山'};
+function saveAmt(f){return (f.tripType==='roundtrip'&&f.directPriceTwd)?f.directPriceTwd-f.priceTwd:null}
+function filtered(){
+  const q=$('q').value.trim();
+  let r=fares.filter(f=>
+    (!$('origin').value||f.origin===$('origin').value)&&
+    (!$('trip').value||f.tripType===$('trip').value)&&
+    (!$('region').value||f.region===$('region').value)&&
+    (!$('atype').value||f.airlineType===$('atype').value)&&
+    (!q||f.destCity.includes(q)||f.destCode.toLowerCase().includes(q.toLowerCase()))&&
+    (!$('layover').value||
+      ($('layover').value==='direct'&&f.stops===0)||
+      ($('layover').value==='cn'&&(f.layoverRegion==='中國'||f.layoverRegion==='港澳'))||
+      ($('layover').value==='other'&&f.stops>0&&f.layoverRegion!=='中國'&&f.layoverRegion!=='港澳'))
+  );
+  r.sort($('sort').value==='save'
+    ?(a,b)=>(saveAmt(b)??-1e9)-(saveAmt(a)??-1e9)
+    :(a,b)=>a.priceTwd-b.priceTwd);
+  return r;
+}
+function render(){
+  const r=filtered();
+  $('count').textContent='共 '+r.length+' 筆';
+  $('list').innerHTML=r.slice(0,shown).map(f=>{
+    const s=saveAmt(f);
+    let cmp='';
+    if(f.tripType==='roundtrip'&&f.stops>0){
+      cmp=s===null?'　<span class="meta">直飛價待核對</span>'
+        :s>0?'　<span class="save">比直飛便宜 '+fmt(s)+'（'+Math.round(s/f.directPriceTwd*100)+'%）</span>'
+        :s<0?'　<span class="more">比直飛貴 '+fmt(-s)+'</span>':'';
+    }
+    const lay=f.stops===0?'直飛':'經'+(f.layoverCity||'')+'轉機';
+    const cn=(f.layoverRegion==='中國'||f.layoverRegion==='港澳')?' <span class="tag cn">'+f.layoverRegion+'轉機</span>':'';
+    const bag=f.airlineType==='廉航'?'通常不含托運行李':'通常含托運行李';
+    const dates=f.tripType==='oneway'?f.departDate+' 出發（單程）':f.departDate+' 出發 · '+f.returnDate+' 回來';
+    return '<div class="fare"><span class="price">'+fmt(f.priceTwd)+'</span>'
+      +'<div class="route">'+city[f.origin]+' → '+f.destCity+' <span class="meta">'+f.origin+'-'+f.destCode+'</span></div>'
+      +'<div class="meta">'+dates+' · '+f.airline+' · '+lay+cn+'</div>'
+      +'<div class="meta"><span class="tag">'+f.airlineType+'</span> '+bag+cmp+'</div>'
+      +'<div class="meta"><a href="'+f.bookingUrl+'" target="_blank" rel="noopener">訂票</a> · '+f.source+'</div></div>';
+  }).join('')||'<p>沒有符合的機票。</p>';
+  $('more').hidden=r.length<=shown;
+}
+fetch('fares.json').then(r=>r.json()).then(d=>{
+  fares=d.fares;
+  const regions=[...new Set(fares.map(f=>f.region))];
+  $('region').innerHTML='<option value="">全部</option>'+regions.map(r=>'<option>'+r+'</option>').join('');
+  const t=fares[0]&&fares[0].checkedAt;
+  $('updated').textContent='共 '+fares.length+' 筆（來回 '+fares.filter(f=>f.tripType==='roundtrip').length+' · 單程 '+fares.filter(f=>f.tripType==='oneway').length+'）'
+    +(t?'，查價時間 '+t.slice(0,10)+' '+t.slice(11,16):'')+'。快取價，以訂票頁為準。';
+  render();
+}).catch(()=>{$('updated').textContent='資料載入失敗，請重新整理。'});
+document.querySelectorAll('select,input').forEach(el=>el.addEventListener('input',()=>{shown=50;render()}));
+$('more').onclick=()=>{shown+=50;render()};
+</script>
+</body>
+</html>
